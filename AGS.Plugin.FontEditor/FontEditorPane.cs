@@ -1174,7 +1174,8 @@ namespace AGS.Plugin.FontEditor
 
             grayscalePalette.MouseClick += (sender, e) =>
             {
-                if (e.Button != MouseButtons.Left)
+                if (e.Button != MouseButtons.Left &&
+                    e.Button != MouseButtons.Middle)
                     return;
 
                 if (e.X >= 1 && e.X < 61 &&
@@ -1183,7 +1184,9 @@ namespace AGS.Plugin.FontEditor
                     int clickedShade =
                         ((e.Y - 1) / 15) * 4 + ((e.X - 1) / 15);
 
-                    if ((Control.ModifierKeys & Keys.Shift) == Keys.Shift)
+                    // Select the base shade using Middle Click or Shift + Left Click.
+                    if (e.Button == MouseButtons.Middle ||
+                        (Control.ModifierKeys & Keys.Shift) == Keys.Shift)
                     {
                         CWFNFontInfo font = FontInfo as CWFNFontInfo;
 
@@ -1981,6 +1984,10 @@ namespace AGS.Plugin.FontEditor
 
             drawingScrollPanel.MouseDown += (sender, e) =>
             {
+                // Commit pending glyph dimensions when clicking outside the glyph.
+                if (numWidth.ContainsFocus || numHeight.ContainsFocus)
+                    this.ActiveControl = null;
+
                 ApplyPendingGlyphRange();
             };
 
@@ -5534,14 +5541,20 @@ namespace AGS.Plugin.FontEditor
                         ImageLockMode.ReadWrite,
                         Selected.PixelFormat);
 
-                    IntPtr ptr = bmpData.Scan0;
-                    ptr = (IntPtr)((int)ptr + bmpData.Stride * (mouse.Y / zoom));
+                    // Locate the byte and bit containing the selected pixel.
+                    // This supports glyph widths greater than 32 pixels.
+                    int pixelX = mouse.X / zoom;
+                    int pixelY = mouse.Y / zoom;
 
-                    byte[] b = new byte[bmpData.Stride];
-                    System.Runtime.InteropServices.Marshal.Copy(ptr, b, 0, bmpData.Stride);
-                    Array.Reverse(b);
+                    int byteIndex = pixelX / 8;
+                    int bitMask = 0x80 >> (pixelX % 8);
 
-                    UInt32 line = BitConverter.ToUInt32(b, 0);
+                    IntPtr ptr = IntPtr.Add(
+                        bmpData.Scan0,
+                        bmpData.Stride * pixelY + byteIndex);
+
+                    byte pixelByte =
+                        System.Runtime.InteropServices.Marshal.ReadByte(ptr);
 
                     switch (mouse.Button)
                     {
@@ -5554,7 +5567,7 @@ namespace AGS.Plugin.FontEditor
                             break;
 
                         case MouseButtons.Middle:
-                            col = ((line >> (mouse.X / zoom)) > 0)
+                            col = (pixelByte & bitMask) != 0
                                 ? PanelLeftMouse.BackColor
                                 : PanelRightMouse.BackColor;
                             break;
@@ -5563,18 +5576,15 @@ namespace AGS.Plugin.FontEditor
                     if (Color.Black == col)
                     {
                         brush = new SolidBrush(Color.Black);
-                        line &= ~(UInt32)(0x80000000 >> (mouse.X / zoom));
+                        pixelByte = (byte)(pixelByte & ~bitMask);
                     }
                     else
                     {
                         brush = new SolidBrush(Color.White);
-                        line |= (UInt32)(0x80000000 >> (mouse.X / zoom));
+                        pixelByte = (byte)(pixelByte | bitMask);
                     }
 
-                    b = BitConverter.GetBytes(line);
-                    Array.Reverse(b);
-
-                    System.Runtime.InteropServices.Marshal.Copy(b, 0, ptr, bmpData.Stride);
+                    System.Runtime.InteropServices.Marshal.WriteByte(ptr, pixelByte);
                     Selected.UnlockBits(bmpData);
 
                     graphics.FillRectangle(
@@ -5835,6 +5845,10 @@ namespace AGS.Plugin.FontEditor
 
         private void DrawingArea_MouseDown(object sender, MouseEventArgs e)
         {
+            // Commit pending glyph dimensions before drawing.
+            if (numWidth.ContainsFocus || numHeight.ContainsFocus)
+                this.ActiveControl = null;
+
             _eyedropperClick = false;
             _shadeReplaceClick = false;
 

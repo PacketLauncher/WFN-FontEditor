@@ -11,6 +11,12 @@ Troubleshooting:
 
 Changelog
 =========
+Version v1.2.0.6
+Released: 24 December, 2026
+- Fixed a crash when drawing on 1-bit glyphs wider than 32 pixels.
+- Fixed glyph width and height changes not being applied immediately when clicking the drawing canvas.
+- Added middle-click support for selecting the base shade of 4-bit fonts, as an alternative to Shift + Left Click.
+
 Version v1.2.0.5
 Released: 3 November, 2026
 - Fixed "All Width to Current" and "All Height to Current" operations for both 1-bit and 4-bit fonts, including proper glyph grid updates and Undo/Redo support.
